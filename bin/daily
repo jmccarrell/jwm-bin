@@ -23,6 +23,18 @@ fi
 
 printf '\n===== daily %s =====\n' "$(date '+%Y-%m-%d %H:%M:%S %Z')"
 
+# A click on an osascript notification opens Script Editor; terminal-notifier
+# runs a command instead, so the click opens the log in Emacs.
+notify_failure() {
+    if command -v terminal-notifier > /dev/null; then
+        terminal-notifier -title "daily failed" -message "Failed: $1. See ${log_file}" \
+            -execute "/opt/homebrew/bin/emacsclient -n -a '' '${log_file}'; open -a Emacs" \
+            > /dev/null 2>&1 || true
+    else
+        osascript -e "display notification \"Failed: $1. See ~/Library/Logs/daily.log\" with title \"daily failed\"" > /dev/null 2>&1 || true
+    fi
+}
+
 # Load the host predicates and the gs_* / git_sync functions, plus the real PATH
 # (brew git, mise shims, rustup, ...). jwm_set_path uses bash-4+ associative
 # arrays, hence the Homebrew bash shebang above.
@@ -75,7 +87,7 @@ until network_up; do
     if (( ++network_attempts >= 30 )); then
         failures=( no-network "${DAILY_FAILURES[@]}" )
         printf 'daily: FAILED: %s\n' "${failures[*]}"
-        osascript -e "display notification \"Failed: ${failures[*]}. See ~/Library/Logs/daily.log\" with title \"daily failed\"" >/dev/null 2>&1 || true
+        notify_failure "${failures[*]}"
         exit 1
     fi
     sleep 10
@@ -117,7 +129,7 @@ failures=( "${GS_FAILURES[@]}" "${UPDATE_FAILURES[@]}" "${DAILY_FAILURES[@]}" )
 
 if (( ${#failures[@]} != 0 )); then
     printf 'daily: FAILED: %s\n' "${failures[*]}"
-    osascript -e "display notification \"Failed: ${failures[*]}. See ~/Library/Logs/daily.log\" with title \"daily failed\"" >/dev/null 2>&1 || true
+    notify_failure "${failures[*]}"
     exit 1
 fi
 
